@@ -414,19 +414,24 @@ class Plugin(indigo.PluginBase):
         if set_temp is not None:
             states.append({"key": "setpointCool", "value": set_temp, "uiValue": f"{set_temp:.1f} °"})
             states.append({"key": "setpointHeat", "value": set_temp, "uiValue": f"{set_temp:.1f} °"})
-        # Indigo's native thermostat device list State column always shows
-        # temperatureInput1, ignoring UiDisplayStateId - stateColumnTemp picks
-        # what that state actually holds: the selected/target temp, or the
-        # measured temp from myZone's sensor. No fallback between the two -
-        # if "measured" is chosen and myZone isn't reporting a reading, this
-        # writes an explicit 0 rather than leaving whatever was last written
-        # (which would otherwise freeze on a stale setpoint from before the
-        # setting was switched, making the toggle look like it does nothing).
-        show_measured = dev.pluginProps.get("stateColumnTemp", "setpoint") == "measured"
-        if show_measured:
-            display_temp = measured_temp if measured_temp is not None else 0
-        else:
+        # temperatureInput1 is Indigo's (and HomeKitLink-Siri's, and control
+        # pages') convention for "current measured temperature" - always write
+        # the real myZone reading here, never the setpoint (setpointCool/
+        # setpointHeat already carry that). If myZone isn't reporting a
+        # reading right now, fall back to the setpoint rather than writing 0
+        # (which HomeKit would show as a literal 0°) - but log it as a
+        # fallback so a persistently-missing sensor reading isn't silently
+        # mistaken for a real measurement.
+        if measured_temp is not None:
+            display_temp = measured_temp
+        elif set_temp is not None:
             display_temp = set_temp
+            self.logger.debug(
+                f"{dev.name}: no measured temperature from myZone - "
+                f"temperatureInput1 falling back to the setpoint"
+            )
+        else:
+            display_temp = None
         if display_temp is not None:
             states.append({"key": "temperatureInput1", "value": display_temp, "uiValue": f"{display_temp:.1f} °"})
         dev.updateStatesOnServer(states)
