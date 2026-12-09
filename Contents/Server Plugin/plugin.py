@@ -174,6 +174,9 @@ class Plugin(indigo.PluginBase):
         Args:
             dev (indigo.Device): The device that was deleted.
         """
+        # The base class stops the device's communication on delete; skipping
+        # it (an override that never calls super) loses that default handling.
+        super().deviceDeleted(dev)
         if dev.deviceTypeId != "acSystem":
             return
         system_id = str(dev.id)
